@@ -1,0 +1,10 @@
+{
+  "name": "Luma Booth Online Photobooth",
+  "short_name": "Luma Booth",
+  "description": "Buat photo strip seru langsung dari browser.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#151816",
+  "theme_color": "#151816",
+  "lang": "id"
+}
