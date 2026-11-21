@@ -69,3 +69,9 @@ dialog { color:var(--text); background:var(--surface); border:1px solid var(--bo
 .memory-action { grid-column:1/-1; text-align:center; font-size:13px; }
 a.memory-action { padding:10px; text-underline-offset:3px; }
 @media(max-width:420px) { .view-switch>span:first-of-type { display:none; } }
+.frame-options { max-height: 27rem; overflow-y: auto; padding: 4px; }
+.frame-options button { text-align: left; }
+.frame-sample { width: 100%; height: 96px; object-fit: contain; }
+.frame-caption { display: grid; gap: 6px; margin: 12px 4px; }
+.frame-caption label:first-child { display: flex; align-items: center; gap: 8px; min-height: 44px; cursor: pointer; }
+.frame-caption input[type=text] { min-width: 0; padding: 10px; min-height: 44px; font-size: 16px; color: var(--text); background: var(--bg); border: 1px solid var(--border); border-radius: 6px; }

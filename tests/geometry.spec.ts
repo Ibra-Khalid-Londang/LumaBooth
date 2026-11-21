@@ -6,7 +6,7 @@ import { filterPixels } from "../src/features/editor/pixel-filters";
 import { filterOptions, imageFilter } from "../src/features/editor/canvas";
 
 test("every layout has visible non-overlapping slots and the correct count", () => {
-  const counts = { single: 1, strip: 4, grid: 4, duo: 2, three: 3, film: 4, chaos: 4 };
+  const counts = { single: 1, strip: 4, strip3: 3, grid: 4, duo: 2, three: 3, film: 4, chaos: 4 };
   for (const layout of layouts) {
     expect(layout.slots).toHaveLength(counts[layout.id]);
     for (const [i, slot] of layout.slots.entries()) {

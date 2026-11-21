@@ -5,6 +5,7 @@ For UI, copy, people, mobile layout, or code comments work, read these installed
 - UI / visual: `antislop-ui`: `.codex/skills/antislop-ui/SKILL.md`
 - Copy & text: `antislop-copywriting`: `.codex/skills/antislop-copywriting/SKILL.md`
 - People: `antislop-human`: `.codex/skills/antislop-human/SKILL.md`
+- Mobile / responsive: `antislop-layoutmobile`: `.codex/skills/antislop-layoutmobile/SKILL.md`
 - Code comments: `antislop-code`: `.codex/skills/antislop-code/SKILL.md`
 Before starting, follow the core's "Two Usage Modes" section in strict order: explicit session instruction first, then global preference, then ask. A session instruction always wins. For a resolved mode, say `antislop active: <mode> (session override).` or `antislop active: <mode> (global preference).` once before presenting findings or making edits, using the actual mode and source. Acknowledging the user's request without naming the source does not replace this notice.
 Only an explicit choice of antislop during or after selects a session mode. A request to review, audit, or avoid file edits does not select a mode; read the global preference in that case. Another skill's mode does not select antislop's mode.

@@ -1,11 +1,12 @@
 import { getLayout, cropRect, type LayoutId } from "./layouts";
 import { filterPixels } from "./pixel-filters";
+import { artworkUrl, findVintage, framedLayout, vintageFrames, type VintageId, type FrameTitle } from "./vintage-frames";
 export type { LayoutId } from "./layouts";
 export type FilterId = "original" | "soft" | "mono" | "rose" | "cool" | "warm" | "fade" | "golden" | "matte" | "vivid" | "slate" | "noir" | "peach" | "mint";
-export type FrameId = "clean" | "cream" | "neon" | "film";
+export type FrameId = "clean" | "cream" | "neon" | "film" | VintageId;
 export type StickerId = "none" | "sparkles" | "hearts" | "stars";
 
-export type ExportOptions = {
+export type ExportOptions = FrameTitle & {
   filter: FilterId;
   frame: FrameId;
   sticker: StickerId;
@@ -35,6 +36,7 @@ export const frameOptions: { id: FrameId; label: string; description: string }[]
   { id: "cream", label: "Sunday", description: "Krem hangat" },
   { id: "neon", label: "Afterglow", description: "Pink elektrik" },
   { id: "film", label: "Film roll", description: "Analog klasik" },
+  ...vintageFrames,
 ];
 
 export const stickerOptions: { id: StickerId; label: string; glyph: string }[] = [
@@ -78,18 +80,24 @@ function stickerGlyph(sticker: StickerId) {
   }
 }
 
-export async function composePhotoboothExport(photos: string[], options: ExportOptions): Promise<string> {
-  const layout = getLayout(options.layout);
-  const images = await Promise.all(layout.slots.map((_, index) => photos[index] ? loadImage(photos[index]) : null));
-  const canvas = document.createElement("canvas");
-  canvas.width = layout.width;
-  canvas.height = layout.height;
+async function paintSheet(canvas: HTMLCanvasElement, photos: string[], options: ExportOptions, thumbnail = false) {
+  const vintage = findVintage(options.frame);
+  const layout = framedLayout(getLayout(options.layout), vintage);
+  const scale = thumbnail ? Math.min(192 / layout.width, 224 / layout.height) : 1;
+  const [backdrop, images] = await Promise.all([
+    vintage ? loadImage(artworkUrl(vintage, layout, options, scale)) : null,
+    Promise.all(layout.slots.map((_, index) => photos[index] ? loadImage(photos[index]) : null)),
+  ]);
+  canvas.width = Math.ceil(layout.width * scale);
+  canvas.height = Math.ceil(layout.height * scale);
   const context = canvas.getContext("2d");
   if (!context) throw new Error("Canvas tidak tersedia untuk membuat hasil foto.");
+  context.scale(scale, scale);
   const nativeFilters = typeof Reflect.get(context, "filter") === "string";
-  const colors = frameColors(options.frame);
+  const colors = vintage ? { background: vintage.ground, ink: vintage.ink, border: vintage.paper } : frameColors(options.frame);
   context.fillStyle = colors.background;
-  context.fillRect(0, 0, canvas.width, canvas.height);
+  context.fillRect(0, 0, layout.width, layout.height);
+  if (backdrop) context.drawImage(backdrop, 0, 0, layout.width, layout.height);
   const sticker = stickerGlyph(options.sticker);
   layout.slots.forEach(({ x, y, width, height }, index) => {
     const image = images[index];
@@ -102,6 +110,9 @@ export async function composePhotoboothExport(photos: string[], options: ExportO
         filterPixels(imageData.data, imageFilter(options));
         context.putImageData(imageData, x, y);
       }
+    } else if (thumbnail) {
+      context.fillStyle = "#756b62";
+      context.fillRect(x, y, width, height);
     } else {
       context.fillStyle = colors.border;
       context.fillRect(x, y, width, height);
@@ -111,7 +122,7 @@ export async function composePhotoboothExport(photos: string[], options: ExportO
       context.fillText(String(index + 1), x + width / 2, y + height / 2);
     }
     context.restore();
-    if (options.frame !== "clean") {
+    if (!vintage && options.frame !== "clean") {
       context.strokeStyle = colors.border;
       context.lineWidth = 3;
       context.strokeRect(x + 1.5, y + 1.5, width - 3, height - 3);
@@ -133,6 +144,15 @@ export async function composePhotoboothExport(photos: string[], options: ExportO
   context.fillStyle = colors.ink;
   context.font = "600 17px Arial, sans-serif";
   context.textAlign = "center";
-  context.fillText("LUMA BOOTH", canvas.width / 2, canvas.height - 24);
+  if (!vintage) context.fillText("LUMA BOOTH", layout.width / 2, layout.height - 24);
+}
+
+export function paintFrameSample(canvas: HTMLCanvasElement, layout: LayoutId, frame: FrameId) {
+  return paintSheet(canvas, [], { layout, frame, filter: "original", sticker: "none", brightness: 100 }, true);
+}
+
+export async function composePhotoboothExport(photos: string[], options: ExportOptions): Promise<string> {
+  const canvas = document.createElement("canvas");
+  await paintSheet(canvas, photos, options);
   return canvas.toDataURL("image/jpeg", 0.92);
 }

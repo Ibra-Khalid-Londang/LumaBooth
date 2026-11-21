@@ -1,5 +1,98 @@
 import { test, expect, type Page } from "@playwright/test";
 import { layouts } from "../src/features/editor/layouts";
+import { readFile } from "node:fs/promises";
+import { findVintage, framedLayout } from "../src/features/editor/vintage-frames";
+import { frameOptions } from "../src/features/editor/canvas";
+
+test("frame picker uses current slot geometry for all frames", async ({ page }) => {
+  await openStudio(page);
+  for (const layout of layouts) {
+    await page.getByRole("button", { name: "Layout", exact: true }).click();
+    await page.locator(".layout-options button").filter({ hasText: layout.name }).click();
+    await page.getByRole("button", { name: "Bingkai", exact: true }).click();
+    const samples = page.locator(".frame-sample");
+    await expect(samples).toHaveCount(frameOptions.length);
+    for (const [i, frame] of frameOptions.entries()) {
+      const sheet = framedLayout(layout, findVintage(frame.id));
+      const sample = samples.nth(i);
+      await expect.poll(() => sample.evaluate((el, sheet) => {
+        const canvas = el as HTMLCanvasElement;
+        const ctx = canvas.getContext("2d")!;
+        return sheet.slots.every(s => {
+          const x = Math.floor((s.x + s.width / 2) * canvas.width / sheet.width);
+          const y = Math.floor((s.y + s.height / 2) * canvas.height / sheet.height);
+          return Array.from(ctx.getImageData(x, y, 1, 1).data).join(",") === "117,107,98,255";
+        });
+      }, sheet)).toBe(true);
+    }
+  }
+});
+
+test("three-photo strip preserves outer shots, caption and identical download and share", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openStudio(page);
+  await page.getByRole("button", { name: /^Strip 3 Foto/ }).click();
+  await page.getByRole("checkbox", { name: /Live Photo/ }).uncheck();
+  await page.getByRole("button", { name: "Tanpa", exact: true }).click();
+  await page.getByRole("button", { name: "Mulai foto" }).click();
+  const download = page.getByRole("button", { name: "Unduh JPG" });
+  await expect(download).toBeEnabled();
+  const photos = () => page.locator(".shot-media img").evaluateAll(items => items.map(el => (el as HTMLImageElement).src));
+  const before = await photos();
+  await page.getByRole("button", { name: "Ulangi frame 2", exact: true }).click();
+  await expect.poll(async () => (await photos())[1] !== before[1]).toBe(true);
+  const after = await photos();
+  expect(after).toHaveLength(3);
+  expect([after[0], after[2]]).toEqual([before[0], before[2]]);
+  await page.getByRole("button", { name: "Bingkai", exact: true }).click();
+  await page.getByRole("button", { name: /^Tiket Teater/ }).click();
+  const title = 'Rani & Dika <21> "November"';
+  await page.getByLabel("Judul bingkai").fill(title);
+  await expect(download).toBeEnabled();
+  const result = page.locator(".result-stage img");
+  const jpg = (await result.getAttribute("src"))!;
+  const strip = framedLayout(layouts.find(item => item.id === "strip3")!, findVintage("theatre"));
+  const matchesCrop = await result.evaluate((el, slots) => {
+    const print = el as HTMLImageElement;
+    const canvas = document.createElement("canvas");
+    canvas.width = print.naturalWidth;
+    canvas.height = print.naturalHeight;
+    const ctx = canvas.getContext("2d")!;
+    ctx.drawImage(print, 0, 0);
+    return slots.every(s => {
+      const left = ctx.getImageData(s.x + s.width * .2, s.y + s.height * .2, 1, 1).data;
+      const right = ctx.getImageData(s.x + s.width * .8, s.y + s.height * .2, 1, 1).data;
+      return left[0] > left[2] + 100 && right[2] > right[0] + 100;
+    });
+  }, strip.slots);
+  expect(matchesCrop).toBe(true);
+  await page.getByLabel("Tampilkan judul").uncheck();
+  await expect(download).toBeEnabled();
+  expect(await result.getAttribute("src") === jpg).toBe(false);
+  await page.reload();
+  await page.getByRole("button", { name: "Bingkai", exact: true }).click();
+  await expect(page.getByLabel("Judul bingkai")).toHaveValue(title);
+  await expect(page.getByLabel("Tampilkan judul")).not.toBeChecked();
+  await page.getByLabel("Tampilkan judul").check();
+  await expect(download).toBeEnabled();
+  expect(await result.getAttribute("src") === jpg).toBe(true);
+  const event = page.waitForEvent("download");
+  await download.click();
+  const file = await event;
+  expect(file.suggestedFilename()).toBe("luma-strip3.jpg");
+  expect((await readFile((await file.path())!)).toString("base64") === jpg.split(",")[1]).toBe(true);
+  await page.evaluate(() => {
+    Object.defineProperty(navigator, "canShare", { configurable: true, value: () => true });
+    Object.defineProperty(navigator, "share", { configurable: true, value: async ({ files }: ShareData) => {
+      const reader = new FileReader();
+      reader.onload = () => { document.body.dataset.shared = String(reader.result); };
+      reader.readAsDataURL(files![0]);
+    } });
+  });
+  await page.getByRole("button", { name: "Bagikan", exact: true }).click();
+  await expect.poll(() => page.evaluate(jpg => document.body.dataset.shared === jpg, jpg)).toBe(true);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+});
 
 async function fakeCamera(page: Page) {
   await page.addInitScript(() => {

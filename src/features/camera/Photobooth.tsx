@@ -3,8 +3,9 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
-import { composePhotoboothExport, filterOptions, frameOptions, stickerOptions, imageFilter, type ExportOptions } from "../editor/canvas";
+import { composePhotoboothExport, filterOptions, frameOptions, stickerOptions, imageFilter, paintFrameSample, type ExportOptions } from "../editor/canvas";
 import { layouts, getLayout, cropRect, type Layout } from "../editor/layouts";
+import { findVintage, framedLayout, titleLimit } from "../editor/vintage-frames";
 import { CaptureControl, recordCameraMoment, snapshot, supportsRecording } from "./capture";
 import { readDraft, writeDraft, clearDraft, DRAFT_TTL, type Shot, type Draft } from "./draft";
 import FramePreview, { downloadFile } from "./FramePreview";
@@ -13,6 +14,14 @@ import { saveMemory } from "./memory";
 const initialOptions: ExportOptions = { layout: "strip", filter: "original", frame: "clean", sticker: "none", brightness: 100 };
 const tools = ["Layout", "Filter", "Bingkai", "Stiker", "Cahaya"] as const;
 type Tool = typeof tools[number];
+function FrameSample({ layout, frame }: Pick<ExportOptions, "layout" | "frame">) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  useEffect(() => {
+    const canvas = ref.current;
+    if (canvas) void paintFrameSample(canvas, layout, frame).catch(() => { canvas.hidden = true; });
+  }, [layout, frame]);
+  return <canvas ref={ref} aria-hidden="true" className="frame-sample" />;
+}
 function LayoutThumbnail({ layout }: { layout: Layout }) {
   return <svg viewBox={`0 0 ${layout.width} ${layout.height}`} aria-hidden="true" className="layout-thumbnail"><rect width={layout.width} height={layout.height} fill="currentColor" rx="14" />{layout.slots.map((slot, i) => <rect key={i} {...slot} fill="var(--bg)" />)}</svg>;
 }
@@ -54,6 +63,8 @@ export default function Photobooth({ owner }: { owner: string | null }) {
   const [confirmClear, setConfirmClear] = useState(false);
   const clearDialog = useRef<HTMLDialogElement>(null);
   const layout = getLayout(options.layout);
+  const vintage = findVintage(options.frame);
+  const sheet = framedLayout(layout, vintage);
   const count = layout.slots.length;
   const visibleShots = replacement ?? shots;
   const filled = layout.slots.filter((_, i) => visibleShots[i]).length;
@@ -281,7 +292,7 @@ export default function Photobooth({ owner }: { owner: string | null }) {
             {ready && busy && <div className="capture-overlay" role="status"><strong>{paused ? "Ⅱ" : countdown ?? (recording ? "●" : "")}</strong><span>{paused ? "Sesi dijeda" : recording ? "Live Photo · tahan pose" : `Foto ${activeIndex + 1} dari ${count}`}</span></div>}
             {ready && <div className="camera-status"><span className="status-dot" />{busy ? paused ? "Dijeda" : "Memotret" : "Kamera siap"}</div>}
             {showResult && <div className="result-stage">
-              <Image src={preview} alt={`Lembar foto ${layout.name}`} width={layout.width} height={layout.height} unoptimized />
+              <Image src={preview} alt={`Lembar foto ${layout.name}`} width={sheet.width} height={sheet.height} unoptimized />
             </div>}
             {!showResult && ready && !busy && <button className="orientation-control" aria-pressed={correctMirror} title="Aktifkan jika tulisan di kamera terlihat terbalik" onClick={() => {
               const next = !correctMirror;
@@ -305,13 +316,22 @@ export default function Photobooth({ owner }: { owner: string | null }) {
           <fieldset className="editor-controls" disabled={busy || !hydrated}><legend className="sr-only">{activeTool}</legend>
             {activeTool === "Layout" && <div className="layout-options">{layouts.map(item => <button key={item.id} className={item.id === options.layout ? "selected" : ""} aria-pressed={item.id === options.layout} onClick={() => changeOptions({ layout: item.id })}><LayoutThumbnail layout={item} /><span><strong>{item.name}</strong><small>{item.description}</small></span>{item.id === options.layout && <span className="selection-check">✓</span>}</button>)}</div>}
             {activeTool === "Filter" && <div className="filter-options">{filterOptions.map(item => <button key={item.id} aria-pressed={options.filter === item.id} className={options.filter === item.id ? "selected" : ""} onClick={() => changeOptions({ filter: item.id })}><span className="filter-swatch" style={{ background: item.tone }}>{samplePhoto && <Image src={samplePhoto} alt="" fill unoptimized style={{ objectFit: "cover", filter: item.css }} />}</span><span>{item.label}</span></button>)}</div>}
-            {activeTool === "Bingkai" && <div className="choice-options">{frameOptions.map(item => <button key={item.id} aria-pressed={options.frame === item.id} className={options.frame === item.id ? "selected" : ""} onClick={() => changeOptions({ frame: item.id })}><strong>{item.label}</strong><small>{item.description}</small></button>)}</div>}
+            {activeTool === "Bingkai" && <><div className="choice-options frame-options">{frameOptions.map(item =>
+              <button key={item.id} aria-pressed={options.frame === item.id} className={options.frame === item.id ? "selected" : ""} onClick={() => changeOptions({ frame: item.id })}>
+                <FrameSample key={layout.id} layout={layout.id} frame={item.id} />
+                <strong>{item.label}</strong><small>{item.description}</small>
+              </button>
+            )}</div>{vintage && <div className="frame-caption">
+              <label><input type="checkbox" checked={options.showFrameTitle !== false} onChange={e => changeOptions({ showFrameTitle: e.target.checked })} /> Tampilkan judul</label>
+              <label htmlFor="frame-title">Judul bingkai</label>
+              <input id="frame-title" type="text" maxLength={titleLimit} placeholder={vintage.label} value={options.frameTitle ?? ""} disabled={options.showFrameTitle === false} onChange={e => changeOptions({ frameTitle: e.target.value })} />
+            </div>}</>}
             {activeTool === "Stiker" && <div className="choice-options">{stickerOptions.map(item => <button key={item.id} aria-pressed={options.sticker === item.id} className={options.sticker === item.id ? "selected" : ""} onClick={() => changeOptions({ sticker: item.id })}><span className="sticker-glyph">{item.glyph}</span>{item.label}</button>)}</div>}
             {activeTool === "Cahaya" && <div className="lighting-control"><label htmlFor="brightness">Kecerahan <output>{options.brightness}%</output></label><input id="brightness" type="range" min="60" max="140" step="5" value={options.brightness} onChange={event => changeOptions({ brightness: Number(event.target.value) })} /><button onClick={() => changeOptions({ brightness: 100 })}>Reset cahaya</button></div>}
           </fieldset>
           <fieldset className="capture-settings" disabled={busy}><legend>Timer per foto</legend><div className="timer-options">{[0, 3, 5, 10].map(value => <button key={value} aria-pressed={timer === value} className={timer === value ? "selected" : ""} onClick={() => setTimer(value)}>{value === 0 ? "Tanpa" : `${value} dtk`}</button>)}</div><label className="live-setting"><span><strong>Live Photo</strong><small>Simpan gerakan singkat sebelum foto</small></span><input type="checkbox" checked={live} onChange={event => setLive(event.target.checked)} /></label></fieldset>
           <a className="mobile-jump" href="#camera">↑ Kembali ke kamera</a>
-          <section className="print-section" hidden={showResult} aria-label="Hasil cetak"><div className="panel-heading"><h2>Hasilmu</h2><span>{rendering ? "Memproses…" : `${filled}/${count} terisi`}</span></div><div className="print-preview" aria-busy={rendering}>{preview && <Image src={preview} alt={`Hasil ${layout.name} dengan ${count} slot foto`} width={layout.width} height={layout.height} unoptimized />}</div>{!showResult && exportActions}{filled !== count && <p className="export-hint">Isi semua {count} frame untuk mengunduh hasil lengkap.</p>}</section>
+          <section className="print-section" hidden={showResult} aria-label="Hasil cetak"><div className="panel-heading"><h2>Hasilmu</h2><span>{rendering ? "Memproses…" : `${filled}/${count} terisi`}</span></div><div className="print-preview" aria-busy={rendering}>{preview && <Image src={preview} alt={`Hasil ${layout.name} dengan ${count} slot foto`} width={sheet.width} height={sheet.height} unoptimized />}</div>{!showResult && exportActions}{filled !== count && <p className="export-hint">Isi semua {count} frame untuk mengunduh hasil lengkap.</p>}</section>
         </aside>
       </div>
       <footer className="studio-footer"><div><strong>{storageMessage}</strong><p>{expiresAt ? `Tersedia sampai ${new Intl.DateTimeFormat("id-ID", { dateStyle: "medium", timeStyle: "short" }).format(expiresAt)}.` : "Sesi disimpan selama 24 jam sejak foto terakhir."} Menghapus data browser juga menghapus sesi.</p></div><button disabled={busy || !shots.some(Boolean)} onClick={() => setConfirmClear(true)}>Hapus sesi</button>{ready && <button disabled={busy} onClick={() => { cameraRequest.current++; streamRef.current?.getTracks().forEach(track => track.stop()); streamRef.current = null; if (videoRef.current) videoRef.current.srcObject = null; setReady(false); setShowCamera(true); }}>Matikan kamera</button>}</footer>

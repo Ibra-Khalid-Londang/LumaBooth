@@ -29,6 +29,13 @@ test("WebKit restores photos, renders every layout, exports filters and fits mob
   });
   expect(Math.abs(color[0] - color[1])).toBeLessThan(5);
   expect(Math.abs(color[1] - color[2])).toBeLessThan(5);
+  await page.getByRole("button", { name: "Layout", exact: true }).click();
+  await page.getByRole("button", { name: /^Strip 3 Foto/ }).click();
+  await page.getByRole("button", { name: "Bingkai", exact: true }).click();
+  await page.getByRole("button", { name: /^Lili Malam/ }).click();
+  await page.getByLabel("Judul bingkai").fill("Wisuda & Keluarga <2026>");
+  await expect(page.getByRole("button", { name: "Unduh JPG", exact: true })).toBeEnabled();
+  await expect(page.locator(".result-stage img")).toHaveJSProperty("naturalHeight", 1780);
   for (const width of [1440, 768, 390, 320]) {
     await page.setViewportSize({ width, height: 900 });
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
