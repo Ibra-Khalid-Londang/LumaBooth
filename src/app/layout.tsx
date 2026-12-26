@@ -1,5 +1,9 @@
 import type { Metadata, Viewport } from "next";
+import "@fontsource/instrument-serif/latin-400.css";
+import "@fontsource-variable/dm-sans/index.css";
+import "@fontsource/ibm-plex-mono/latin-500.css";
 import "./globals.css";
+import "./studio.css";
 
 export const metadata: Metadata = {
   title: "Luma Booth | Online Photobooth",

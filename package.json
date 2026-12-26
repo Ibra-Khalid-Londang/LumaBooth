@@ -11,8 +11,12 @@
     "test:ui": "playwright test --ui"
   },
   "dependencies": {
+    "@fontsource-variable/dm-sans": "^6.0.0",
+    "@fontsource/ibm-plex-mono": "^6.0.0",
+    "@fontsource/instrument-serif": "^6.0.0",
     "@supabase/ssr": "0.12.7",
     "@supabase/supabase-js": "2.118.0",
+    "fflate": "^0.8.4",
     "next": "16.4.6",
     "react": "19.3.0",
     "react-dom": "19.3.0"

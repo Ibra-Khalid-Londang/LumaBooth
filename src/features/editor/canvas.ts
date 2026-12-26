@@ -7,12 +7,20 @@ export type FilterId = "original" | "soft" | "mono" | "rose" | "cool" | "warm" |
 export type FrameId = "clean" | "cream" | "neon" | "film" | VintageId;
 export type StickerId = "none" | "sparkles" | "hearts" | "stars";
 
+export type Crop = { zoom: number; x: number; y: number };
 export type ExportOptions = FrameTitle & {
   filter: FilterId;
   frame: FrameId;
   sticker: StickerId;
   layout: LayoutId;
   brightness: number;
+  intensity?: number;
+  background?: string;
+  caption?: string;
+  font?: string;
+  stamp?: string;
+  stickerPose?: { x: number; y: number; size: number; angle: number };
+  crops?: (Crop | undefined)[];
 };
 
 export const filterOptions: { id: FilterId; label: string; css: string; tone: string }[] = [
@@ -54,13 +62,23 @@ const loadImage = (src: string) => new Promise<HTMLImageElement>((resolve, rejec
   image.src = src;
 });
 
-function drawCover(context: CanvasRenderingContext2D, image: HTMLImageElement, x: number, y: number, width: number, height: number) {
-  const crop = cropRect(image.width, image.height, width / height);
-  context.drawImage(image, crop.x, crop.y, crop.width, crop.height, x, y, width, height);
+type Source = HTMLImageElement | HTMLVideoElement;
+function drawCover(context: CanvasRenderingContext2D, image: Source, x: number, y: number, width: number, height: number, edit?: Crop) {
+  const w = image instanceof HTMLVideoElement ? image.videoWidth : image.naturalWidth;
+  const h = image instanceof HTMLVideoElement ? image.videoHeight : image.naturalHeight;
+  const crop = cropRect(w, h, width / height);
+  const sw = crop.width / (edit?.zoom ?? 1);
+  const sh = crop.height / (edit?.zoom ?? 1);
+  context.drawImage(image, (w - sw) * (edit?.x ?? .5), (h - sh) * (edit?.y ?? .5), sw, sh, x, y, width, height);
 }
 
 export function imageFilter(options: ExportOptions) {
-  return [filterOptions.find(item => item.id === options.filter)?.css, `brightness(${options.brightness / 100})`].filter(value => value && value !== "none").join(" ");
+  const strength = (options.intensity ?? 100) / 100;
+  const css = filterOptions.find(item => item.id === options.filter)?.css.replace(/([a-z-]+)\(([.0-9]+)(deg)?\)/g, (_, name, value, unit) => {
+    const base = ["sepia", "grayscale", "hue-rotate"].includes(name) ? 0 : 1;
+    return name + "(" + (base + (Number(value) - base) * strength).toFixed(4) + (unit ?? "") + ")";
+  });
+  return [css, `brightness(${options.brightness / 100})`].filter(value => value && value !== "none").join(" ");
 }
 
 function frameColors(frame: FrameId) {
@@ -90,23 +108,33 @@ function rotateSlot(context: CanvasRenderingContext2D, slot: Slot) {
   context.translate(-cx, -cy);
 }
 
-async function paintSheet(canvas: HTMLCanvasElement, photos: string[], options: ExportOptions, thumbnail = false) {
+let lastArt: HTMLImageElement | undefined;
+async function artwork(src: string) {
+  if (lastArt?.src === src) return lastArt;
+  lastArt = await loadImage(src);
+  return lastArt;
+}
+
+export async function paintSheet(canvas: HTMLCanvasElement, photos: (string | Source)[], options: ExportOptions, thumbnail = false, maxSide = Infinity) {
   const collage = collages.find(item => item.id === options.layout);
   const vintage = collage ? undefined : findVintage(options.frame);
   const layout = framedLayout(getLayout(options.layout), vintage);
-  const scale = thumbnail ? Math.min(192 / layout.width, 224 / layout.height) : 1;
+  const scale = thumbnail ? Math.min(192 / layout.width, 224 / layout.height) : Math.min(1, maxSide / Math.max(layout.width, layout.height));
   const [backdrop, images] = await Promise.all([
-    collage ? loadImage(collageUrl(collage, scale)) : vintage ? loadImage(artworkUrl(vintage, layout, options, scale)) : null,
-    Promise.all(layout.slots.map((_, index) => photos[index] ? loadImage(photos[index]) : null)),
+    collage ? artwork(collageUrl(collage, scale)) : vintage ? artwork(artworkUrl(vintage, layout, options, scale)) : null,
+    Promise.all(layout.slots.map((_, index) => typeof photos[index] === "string" && photos[index] ? loadImage(photos[index]) : photos[index] || null)),
   ]);
-  canvas.width = Math.ceil(layout.width * scale);
-  canvas.height = Math.ceil(layout.height * scale);
+  const sheetWidth = Math.ceil(layout.width * scale);
+  const sheetHeight = Math.ceil(layout.height * scale);
+  if (canvas.width !== sheetWidth) canvas.width = sheetWidth;
+  if (canvas.height !== sheetHeight) canvas.height = sheetHeight;
   const context = canvas.getContext("2d");
   if (!context) throw new Error("Canvas tidak tersedia untuk membuat hasil foto.");
-  context.scale(scale, scale);
+  context.setTransform(scale, 0, 0, scale, 0, 0);
+  context.textAlign = "start";
   const nativeFilters = typeof Reflect.get(context, "filter") === "string";
   const colors = vintage ? { background: vintage.ground, ink: vintage.ink, border: vintage.paper } : frameColors(options.frame);
-  context.fillStyle = colors.background;
+  context.fillStyle = options.background || colors.background;
   context.fillRect(0, 0, layout.width, layout.height);
   if (backdrop) context.drawImage(backdrop, 0, 0, layout.width, layout.height);
   if (collage && options.showFrameTitle !== false) {
@@ -116,19 +144,20 @@ async function paintSheet(canvas: HTMLCanvasElement, photos: string[], options: 
   layout.slots.forEach((slot, index) => {
     const { x, y, width, height } = slot;
     const image = images[index];
+    if (typeof image === "string") return;
     context.save();
     rotateSlot(context, slot);
     context.save();
     if (image) {
       if (nativeFilters) {
         context.filter = imageFilter(options);
-        drawCover(context, image, x, y, width, height);
+        drawCover(context, image, x, y, width, height, options.crops?.[index]);
       } else {
         const buffer = document.createElement("canvas");
         buffer.width = width;
         buffer.height = height;
         const pixels = buffer.getContext("2d")!;
-        drawCover(pixels, image, 0, 0, width, height);
+        drawCover(pixels, image, 0, 0, width, height, options.crops?.[index]);
         const imageData = pixels.getImageData(0, 0, width, height);
         filterPixels(imageData.data, imageFilter(options));
         pixels.putImageData(imageData, 0, 0);
@@ -159,17 +188,38 @@ async function paintSheet(canvas: HTMLCanvasElement, photos: string[], options: 
       }
     }
     if (sticker && image) {
-      context.fillStyle = colors.ink;
-      context.font = `${Math.round(Math.min(width, height) * .14)}px Arial, sans-serif`;
+      context.save();
+      const pose = options.stickerPose ?? { x: .85, y: .15, size: .14, angle: 0 };
+      context.translate(x + width * pose.x, y + height * pose.y);
+      context.rotate(pose.angle * Math.PI / 180);
+      context.font = Math.round(Math.min(width, height) * pose.size) + "px Arial";
+      context.textAlign = "center";
+      context.textBaseline = "middle";
+      context.fillStyle = "#fff";
+      context.shadowColor = "#000";
+      context.shadowBlur = 5;
+      context.fillText(sticker, 0, 0);
+      context.restore();
+    }
+    if (image && options.stamp) {
+      context.fillStyle = "#ffc084";
+      context.font = "bold " + Math.round(width * .044) + "px monospace";
       context.textAlign = "right";
-      context.fillText(sticker, x + width - 16, y + 48);
+      context.fillText(options.stamp, x + width - 12, y + height - 12);
     }
     context.restore();
   });
   context.fillStyle = colors.ink;
   context.font = "600 17px Arial, sans-serif";
   context.textAlign = "center";
-  if (!vintage && !collage) context.fillText("LUMA BOOTH", layout.width / 2, layout.height - 24);
+  if (options.caption?.trim()) {
+    context.font = "bold 26px " + (options.font || "Georgia");
+    const w = Math.min(layout.width - 12, context.measureText(options.caption).width + 32);
+    context.fillStyle = "#171419df";
+    context.fillRect((layout.width - w) / 2, layout.height - 46, w, 42);
+    context.fillStyle = "white";
+    context.fillText(options.caption, layout.width / 2, layout.height - 16, w - 16);
+  } else if (!vintage && !collage) context.fillText("LUMA BOOTH", layout.width / 2, layout.height - 24);
 }
 
 export function paintFrameSample(canvas: HTMLCanvasElement, layout: LayoutId, frame: FrameId) {

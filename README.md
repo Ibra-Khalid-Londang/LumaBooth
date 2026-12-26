@@ -4,15 +4,17 @@ Studio photobooth responsif berbasis Next.js. Kamera, editor, dan penyusunan JPG
 
 ## Fitur yang sudah diimplementasikan
 
-- Tujuh layout: Solo, Classic strip, Kisi 2 × 2, Duo portrait, Triptych, Film contact, Chaos grid.
+- Delapan layout dasar termasuk Solo, Strip 3 Foto dan Duo portrait. Buka Bingkai → Kolase untuk delapan desain tambahan.
 - Jumlah capture, thumbnail, crop guide aktif, dan hasil cetak memakai satu definisi geometri.
 - Timer 0/3/5/10 detik; jeda/lanjut/berhenti termasuk selama Live Photo direkam.
 - Preview hasil setiap foto; hapus atau ulang satu slot tanpa menggeser foto lainnya.
-- 14 filter, empat bingkai, pilihan stiker dan kecerahan. Pengaturan memperbarui hasil cetak.
+- Impor foto dari galeri, ubah urutan, atur potongan per foto, atau batalkan perubahan. Pilihan editor meliputi 14 filter dengan pengatur intensitas, bingkai klasik dan vintage, posisi stiker, kecerahan, teks, tanggal, dan warna kertas.
+- Kamera berhenti ketika hasil ditampilkan. Gunakan sakelar Kamera untuk kembali melihat pratinjau. Mode hemat daya meminta resolusi 640 × 360 dan mematikan Live Photo.
 - Preview Live Photo lewat hover, keyboard atau sentuhan; tombol unduh video terpisah. Unduhan klip adalah video sumber tanpa filter/crop, sementara preview mengikuti crop slot dan filter editor.
-- JPG gabungan dan Web Share bila browser mendukung. Ekspor lengkap menunggu semua slot terisi.
+- Ekspor JPG, bagikan melalui Web Share, atau unduh ZIP berisi JPG gabungan, foto asli, serta klip jika ada. Live Strip membuat video kolase singkat dari klip dan foto diam pada browser yang mendukung perekaman Canvas.
 - Foto, klip, layout dan editor tersimpan di IndexedDB sampai 24 jam dari foto terakhir. Membuka ulang atau mengedit filter tidak memperpanjang masa simpan. Draft lama localStorage dimigrasikan.
-- Login email/OAuth dan halaman akun tersedia dalam kode. Konfigurasi provider diperlukan; Google belum diaktifkan pada konfigurasi lokal yang diperiksa.
+- Sesi baru mengarsipkan sesi aktif di Memori. Favorit menyimpan pilihan template di browser. Untuk menyimpan hasil di luar masa 24 jam, masuk ke akun dan pilih Simpan ke akun. Penyimpanan akun memerlukan bucket privat `account-memories` dan kebijakan akses Supabase.
+- Foto bersama memakai Supabase Realtime Broadcast. Kedua perangkat perlu membuka ruang yang sama pada saat yang sama. Hanya bagikan undangan kepada orang tepercaya. Semua pemegang tautan di ruang dapat melihat foto yang dikirim secara manual, termasuk bagian di luar crop. Klip tidak dikirim.
 
 ## Menjalankan
 
@@ -44,13 +46,21 @@ npm.cmd run test
 Remove-Item Env:PW_BROWSER
 ```
 
-Laporan browser: `playwright-report/index.html`. Bukti screenshot/trace: `test-results/`. Lihat `docs/qa-2026-11-21.md` untuk hasil dan batas pengujian.
+Untuk menguji Foto bersama dengan dua browser, gunakan proyek Supabase yang mendukung Realtime. Pengujian ini mengirim gambar simulasi ke ruang acak.
+
+```powershell
+$env:LUMA_ROOM_TEST='1'
+npx.cmd playwright test -g "two browsers"
+Remove-Item Env:LUMA_ROOM_TEST
+```
+
+Laporan browser ada di `playwright-report/index.html`. Screenshot dan trace tersimpan di `test-results/`.
 
 ## Status rilis
 
-Ini belum rilis produksi premium. Checkout dikunci oleh `src/lib/billing/availability.ts` karena entitlement fitur premium dan cloud storage belum diimplementasikan. Jangan membuka gate hanya untuk menerima pembayaran. Kode Midtrans, verifikasi webhook dan tabel Supabase dipertahankan untuk pengembangan berikutnya.
+Checkout tetap dikunci oleh `src/lib/billing/availability.ts` hingga pengaturan hak akses premium siap. Kode Midtrans, verifikasi webhook dan tabel Supabase dipertahankan untuk pengembangan berikutnya.
 
-Cloud sync, AR, GIF, video kolase, ekspor 4K, offline service worker, serta paket App Store/Play Store belum tersedia. WebKit desktop bukan pengganti uji di iPhone/iPad fisik.
+Sinkronisasi otomatis draf antarperangkat, AR, GIF, ekspor 4K, offline service worker, serta paket App Store/Play Store belum tersedia. Pengujian kamera di iPhone dan iPad fisik masih diperlukan.
 
 ## Struktur penting
 

@@ -2,6 +2,7 @@ import type { ExportOptions } from "../editor/canvas";
 import { allLayouts } from "../editor/layouts";
 
 export const DRAFT_TTL = 24 * 60 * 60 * 1000;
+export const newDraftExpiry = () => Date.now() + DRAFT_TTL;
 export type Shot = { photo: string; clip: Blob | null };
 export type Draft = { shots: (Shot | null)[]; options: ExportOptions; expiresAt: number };
 
@@ -57,3 +58,35 @@ export async function readDraft(): Promise<Draft | null> {
 }
 export const writeDraft = (draft: Draft) => transaction("readwrite", store => store.put(draft, "latest"));
 export const clearDraft = () => transaction("readwrite", store => store.delete("latest"));
+
+export async function exchangeDraft(current: Draft, target?: Draft) {
+  if (target && !validDraft(target)) throw new Error("Sesi sudah kedaluwarsa.");
+  await transaction("readwrite", store => {
+    if (validDraft(current) && current.shots.some(Boolean)) {
+      store.put(current, "session-" + current.expiresAt);
+    }
+    if (target) {
+      store.put(target, "latest");
+      store.delete("session-" + target.expiresAt);
+    } else store.delete("latest");
+    return store.count();
+  });
+}
+
+export async function listDrafts() {
+  const items: Draft[] = [];
+  await transaction("readwrite", store => {
+    const request = store.openCursor(IDBKeyRange.bound("session-", "session-~"), "prev");
+    request.onsuccess = () => {
+      const cursor = request.result;
+      if (!cursor) return;
+      if (validDraft(cursor.value)) items.push(cursor.value);
+      else cursor.delete();
+      cursor.continue();
+    };
+    return request;
+  });
+  return items;
+}
+
+export const removeDraft = (draft: Draft) => transaction("readwrite", store => store.delete("session-" + draft.expiresAt));

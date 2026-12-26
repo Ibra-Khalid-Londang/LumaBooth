@@ -2,6 +2,7 @@
 
 import Image from "next/image";
 import { useEffect, useRef, useState } from "react";
+import type { Crop } from "../editor/canvas";
 import type { Shot } from "./draft";
 
 export function downloadFile(url: string, name: string) {
@@ -13,8 +14,9 @@ export function downloadFile(url: string, name: string) {
   anchor.remove();
 }
 
-export default function FramePreview({ shot, index, ratio, filter, busy, active, onDelete, onRetake }: {
+export default function FramePreview({ shot, index, ratio, filter, busy, active, crop, swap, onDelete, onRetake }: {
   shot: Shot | null; index: number; ratio: number; filter: string; busy: boolean; active: boolean;
+  crop?: Crop; swap: (a: number, b: number) => void;
   onDelete: () => void; onRetake: () => void;
 }) {
   const video = useRef<HTMLVideoElement>(null);
@@ -40,10 +42,19 @@ export default function FramePreview({ shot, index, ratio, filter, busy, active,
       else video.current?.pause();
     }).catch(() => setPlaying(false));
   };
-  return <article className={`shot-card ${active ? "is-active" : ""}`} aria-label={`Frame ${index + 1}`}>
+  const position = crop ? crop.x * 100 + "% " + crop.y * 100 + "%" : "center";
+  const mediaStyle = { filter, objectPosition: position, transformOrigin: position, transform: crop ? "scale(" + crop.zoom + ")" : "none" };
+  return <article draggable={!!shot && !busy}
+    onDragStart={event => event.dataTransfer.setData("application/x-luma-slot", String(index))}
+    onDragOver={event => { if (!busy) event.preventDefault(); }}
+    onDrop={event => {
+      event.preventDefault();
+      const from = event.dataTransfer.getData("application/x-luma-slot");
+      if (!busy && /^[0-3]$/.test(from)) swap(Number(from),index);
+    }} className={`shot-card ${active ? "is-active" : ""}`} aria-label={`Frame ${index + 1}`}>
     <div className="shot-media" style={{ aspectRatio: ratio }}>
-      {shot ? <Image src={shot.photo} alt={`Foto ${index + 1}`} fill unoptimized sizes="220px" style={{ objectFit: "cover", filter }} /> : <span className="slot-empty">{String(index + 1).padStart(2, "0")}</span>}
-      {clipUrl && <video ref={video} src={clipUrl} muted playsInline loop preload="metadata" className={playing ? "is-playing" : ""} style={{ filter }} />}
+      {shot ? <Image src={shot.photo} alt={`Foto ${index + 1}`} fill unoptimized sizes="220px" draggable={false} style={{ objectFit: "cover", ...mediaStyle }} /> : <span className="slot-empty">{String(index + 1).padStart(2, "0")}</span>}
+      {clipUrl && <video ref={video} src={clipUrl} muted playsInline loop preload="metadata" className={playing ? "is-playing" : ""} style={mediaStyle} />}
       {clipUrl && <button type="button" className="live-button" aria-label={`${playing ? "Jeda" : "Putar"} Live Photo frame ${index + 1}`} aria-pressed={playing}
         onPointerEnter={event => { if (event.pointerType === "mouse") play(); }} onPointerLeave={event => { if (event.pointerType === "mouse") stop(); }} onFocus={event => { if (event.currentTarget.matches(":focus-visible")) play(); }} onBlur={stop}
         onClick={() => { if (playing) stop(); else play(); }}>
