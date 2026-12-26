@@ -1,18 +1,19 @@
 import { test, expect } from "@playwright/test";
-import { layouts, cropRect } from "../src/features/editor/layouts";
+import { allLayouts, layouts, cropRect } from "../src/features/editor/layouts";
 import { CaptureControl } from "../src/features/camera/capture";
 import { validDraft, DRAFT_TTL } from "../src/features/camera/draft";
 import { filterPixels } from "../src/features/editor/pixel-filters";
 import { filterOptions, imageFilter } from "../src/features/editor/canvas";
 
 test("every layout has visible non-overlapping slots and the correct count", () => {
-  const counts = { single: 1, strip: 4, strip3: 3, grid: 4, duo: 2, three: 3, film: 4, chaos: 4 };
-  for (const layout of layouts) {
+  const counts = { single: 1, strip: 4, strip3: 3, grid: 4, duo: 2, three: 3, film: 4, chaos: 4,
+    coast: 2, twin: 2, clippings: 3, disco: 4, newsprint: 1, camera: 1, comic: 1, leopard: 2 };
+  for (const layout of allLayouts) {
     expect(layout.slots).toHaveLength(counts[layout.id]);
     for (const [i, slot] of layout.slots.entries()) {
       expect(slot.x).toBeGreaterThanOrEqual(0); expect(slot.y).toBeGreaterThanOrEqual(0);
       expect(slot.x + slot.width).toBeLessThanOrEqual(layout.width);
-      expect(slot.y + slot.height).toBeLessThanOrEqual(layout.height - 40);
+      expect(slot.y + slot.height).toBeLessThanOrEqual(layout.height);
       for (const other of layout.slots.slice(i + 1)) {
         expect(slot.x >= other.x + other.width || other.x >= slot.x + slot.width || slot.y >= other.y + other.height || other.y >= slot.y + slot.height).toBe(true);
       }

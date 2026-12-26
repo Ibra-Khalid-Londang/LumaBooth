@@ -95,3 +95,8 @@ a.memory-action { padding:10px; text-underline-offset:3px; }
 .frame-caption label:first-child { display: flex; align-items: center; gap: 8px; min-height: 44px; cursor: pointer; }
 .frame-caption input[type=text] { min-width: 0; padding: 10px; min-height: 44px; font-size: 16px; color: var(--text); background: var(--bg); border: 1px solid var(--border); border-radius: 6px; }
 .site-credit { padding: 8px 16px 20px; color: var(--muted); font-size: 12px; line-height: 1.5; text-align: center; }
+.frame-groups { display: flex; gap: 8px; margin: 0 4px 10px; }
+.frame-groups button { flex: 1; font-size: 13px; padding: 6px; }
+.frame-groups button[aria-pressed=true] { color: var(--accent); border-color: var(--accent); }
+.frame-options { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.frame-options button { min-width: 0; overflow-wrap: anywhere; }

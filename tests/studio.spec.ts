@@ -1,8 +1,51 @@
 import { test, expect, type Page } from "@playwright/test";
-import { layouts } from "../src/features/editor/layouts";
+import { collages, layouts } from "../src/features/editor/layouts";
 import { readFile } from "node:fs/promises";
 import { findVintage, framedLayout } from "../src/features/editor/vintage-frames";
 import { frameOptions } from "../src/features/editor/canvas";
+
+test("collages switch slot counts, preserve photos and export the selected artwork", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openStudio(page);
+  await page.getByRole("checkbox", { name: /Live Photo/ }).uncheck();
+  await page.getByRole("button", { name: "Tanpa", exact: true }).click();
+  await page.getByRole("button", { name: "Bingkai", exact: true }).click();
+  await page.getByRole("button", { name: "Kolase", exact: true }).click();
+  await page.getByRole("button", { name: /^Disco Berry/ }).click();
+  await page.getByRole("button", { name: "Mulai foto" }).click();
+  const download = page.getByRole("button", { name: "Unduh JPG" });
+  await expect(download).toBeEnabled();
+  for (const item of collages) {
+    await page.getByRole("button", { name: `${item.name} ${item.description}`, exact: true }).click();
+    await expect(page.locator(".shot-media img")).toHaveCount(item.slots.length);
+    await expect(download).toBeEnabled();
+    const print = page.locator(".result-stage img");
+    await expect(print).toHaveJSProperty("naturalWidth", item.width);
+    await expect(print).toHaveJSProperty("naturalHeight", item.height);
+    const colors = await print.evaluate((el, slots) => {
+      const img = el as HTMLImageElement;
+      const canvas = document.createElement("canvas");
+      canvas.width = img.naturalWidth;
+      canvas.height = img.naturalHeight;
+      const ctx = canvas.getContext("2d")!;
+      ctx.drawImage(img, 0, 0);
+      return slots.every(s => {
+        const left = ctx.getImageData(s.x + .2 * s.width, s.y + .5 * s.height, 1, 1).data;
+        const right = ctx.getImageData(s.x + .8 * s.width, s.y + .5 * s.height, 1, 1).data;
+        return left[0] > left[2] && right[2] > right[0];
+      });
+    }, item.slots);
+    expect(colors, item.name).toBe(true);
+    await print.screenshot({ path: `test-results/collages/${item.id}.png` });
+  }
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await page.reload();
+  await expect(page.locator(".studio-heading")).toContainText("Leopard");
+  await page.getByRole("button", { name: "Bingkai", exact: true }).click();
+  await page.getByRole("button", { name: "Klasik & vintage" }).click();
+  await page.getByRole("button", { name: /^Clean/ }).click();
+  await expect(page.locator(".studio-heading")).toContainText("Duo portrait");
+});
 
 test("frame picker uses current slot geometry for all frames", async ({ page }) => {
   await openStudio(page);

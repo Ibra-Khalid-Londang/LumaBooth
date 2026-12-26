@@ -1,5 +1,5 @@
 import type { ExportOptions } from "../editor/canvas";
-import { layouts } from "../editor/layouts";
+import { allLayouts } from "../editor/layouts";
 
 export const DRAFT_TTL = 24 * 60 * 60 * 1000;
 export type Shot = { photo: string; clip: Blob | null };
@@ -30,7 +30,7 @@ export function validDraft(value: unknown, now = Date.now()): value is Draft {
   return Number.isFinite(draft.expiresAt) && draft.expiresAt > now && draft.expiresAt <= now + DRAFT_TTL
     && Array.isArray(draft.shots) && draft.shots.length <= 4
     && draft.shots.every(shot => shot === null || (typeof shot.photo === "string" && shot.photo.startsWith("data:image/") && (shot.clip === null || shot.clip instanceof Blob)))
-    && !!draft.options && layouts.some(layout => layout.id === draft.options.layout)
+    && !!draft.options && allLayouts.some(layout => layout.id === draft.options.layout)
     && (draft.options.frameTitle === undefined || typeof draft.options.frameTitle === "string")
     && (draft.options.showFrameTitle === undefined || typeof draft.options.showFrameTitle === "boolean")
     && Number.isFinite(draft.options.brightness) && draft.options.brightness >= 60 && draft.options.brightness <= 140;

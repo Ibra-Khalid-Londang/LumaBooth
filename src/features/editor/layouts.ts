@@ -1,5 +1,6 @@
-export type LayoutId = "single" | "strip" | "strip3" | "grid" | "duo" | "three" | "film" | "chaos";
-export type Slot = { x: number; y: number; width: number; height: number };
+export type LayoutId = "single" | "strip" | "strip3" | "grid" | "duo" | "three" | "film" | "chaos"
+  | "newsprint" | "comic" | "camera" | "twin" | "coast" | "leopard" | "clippings" | "disco";
+export type Slot = { x: number; y: number; width: number; height: number; angle?: number };
 export type Layout = { id: LayoutId; name: string; description: string; width: number; height: number; slots: Slot[] };
 
 const slot = (x: number, y: number, width: number, height: number): Slot => ({ x, y, width, height });
@@ -15,7 +16,26 @@ export const layouts: Layout[] = [
 ];
 
 // Geometry is shared by export, thumbnails and the active camera crop guide.
-export function getLayout(id: LayoutId): Layout { return layouts.find(item => item.id === id) ?? layouts[1]; }
+export type Collage = Layout & { asset: string };
+const paperSlot = slot(108, 114, 500, 524);
+const cameraSlot = slot(96, 174, 306, 228);
+export const collages: Collage[] = [
+  { id: "coast", name: "Pesisir", description: "2 foto · polaroid miring", asset: "coast", width: 736, height: 1308,
+    slots: [{ ...slot(340, 176, 328, 336), angle: 7 }, { ...slot(91, 652, 330, 338), angle: -12 }] },
+  { id: "twin", name: "Kamera Kembar", description: "2 foto · berdampingan", asset: "camera", width: 1472, height: 516,
+    slots: [cameraSlot, { ...cameraSlot, x: cameraSlot.x + 736 }] },
+  { id: "clippings", name: "Kliping", description: "3 foto · kolase mendatar", asset: "paper", width: 1872, height: 922,
+    slots: [{ ...slot(85, 145, 500, 524), angle: -7 }, { ...slot(686, 230, 500, 524), angle: 4 }, { ...slot(1287, 121, 500, 524), angle: -5 }] },
+  { id: "disco", name: "Disco Berry", description: "4 foto · pemutar musik", asset: "disco", width: 736, height: 1308,
+    slots: [slot(52, 546, 232, 232), slot(390, 341, 262, 264), slot(393, 624, 264, 264), slot(396, 908, 265, 264)] },
+  { id: "newsprint", name: "Koran Pagi", description: "1 foto · kliping koran", asset: "paper", width: 736, height: 770, slots: [paperSlot] },
+  { id: "camera", name: "Kamera Saku", description: "1 foto · layar kamera", asset: "camera", width: 736, height: 516, slots: [cameraSlot] },
+  { id: "comic", name: "Panel Komik", description: "1 foto · komik retro", asset: "comic", width: 736, height: 1308, slots: [slot(100, 276, 536, 548)] },
+  { id: "leopard", name: "Leopard", description: "2 foto · motif tutul", asset: "leopard", width: 736, height: 1272,
+    slots: [slot(47, 210, 488, 342), slot(46, 579, 488, 362)] },
+];
+export const allLayouts: Layout[] = [...layouts, ...collages];
+export function getLayout(id: LayoutId): Layout { return allLayouts.find(item => item.id === id) ?? layouts[1]; }
 export function cropRect(sourceWidth: number, sourceHeight: number, ratio: number): Slot {
   const width = Math.min(sourceWidth, sourceHeight * ratio);
   const height = width / ratio;

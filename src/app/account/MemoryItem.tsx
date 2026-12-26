@@ -5,11 +5,11 @@ import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { MEMORY_BUCKET, openMemory } from "@/features/camera/memory";
-import { layouts } from "@/features/editor/layouts";
+import { allLayouts } from "@/features/editor/layouts";
 
 export default function MemoryItem({ path, name, date }: { path: string; name: string; date: string }) {
   const router = useRouter();
-  const layout = layouts.find(item => name.startsWith(item.id + "-"));
+  const layout = allLayouts.find(item => name.startsWith(item.id + "-"));
   const [memory, setMemory] = useState<Awaited<ReturnType<typeof openMemory>> | null>(null);
   const [busy, setBusy] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);

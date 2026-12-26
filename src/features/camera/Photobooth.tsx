@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { composePhotoboothExport, filterOptions, frameOptions, stickerOptions, imageFilter, paintFrameSample, type ExportOptions } from "../editor/canvas";
-import { layouts, getLayout, cropRect, type Layout } from "../editor/layouts";
+import { collages, layouts, getLayout, cropRect, type Layout } from "../editor/layouts";
 import { findVintage, framedLayout, titleLimit } from "../editor/vintage-frames";
 import { CaptureControl, recordCameraMoment, snapshot, supportsRecording } from "./capture";
 import { readDraft, writeDraft, clearDraft, DRAFT_TTL, type Shot, type Draft } from "./draft";
@@ -23,7 +23,7 @@ function FrameSample({ layout, frame }: Pick<ExportOptions, "layout" | "frame">)
   return <canvas ref={ref} aria-hidden="true" className="frame-sample" />;
 }
 function LayoutThumbnail({ layout }: { layout: Layout }) {
-  return <svg viewBox={`0 0 ${layout.width} ${layout.height}`} aria-hidden="true" className="layout-thumbnail"><rect width={layout.width} height={layout.height} fill="currentColor" rx="14" />{layout.slots.map((slot, i) => <rect key={i} {...slot} fill="var(--bg)" />)}</svg>;
+  return <svg viewBox={`0 0 ${layout.width} ${layout.height}`} aria-hidden="true" className="layout-thumbnail"><rect width={layout.width} height={layout.height} fill="currentColor" rx="14" />{layout.slots.map(({ angle, ...slot }, i) => <rect key={i} {...slot} transform={angle ? `rotate(${angle} ${slot.x + slot.width / 2} ${slot.y + slot.height / 2})` : undefined} fill="var(--bg)" />)}</svg>;
 }
 
 export default function Photobooth({ owner }: { owner: string | null }) {
@@ -54,6 +54,7 @@ export default function Photobooth({ owner }: { owner: string | null }) {
   const [timer, setTimer] = useState(3);
   const [live, setLive] = useState(true);
   const [activeTool, setActiveTool] = useState<Tool>("Layout");
+  const [showCollages, setShowCollages] = useState(false);
   const [preview, setPreview] = useState("");
   const [renderedInput, setRenderedInput] = useState<{ shots: (Shot | null)[]; options: ExportOptions } | null>(null);
   const [rendering, setRendering] = useState(false);
@@ -63,6 +64,8 @@ export default function Photobooth({ owner }: { owner: string | null }) {
   const [confirmClear, setConfirmClear] = useState(false);
   const clearDialog = useRef<HTMLDialogElement>(null);
   const layout = getLayout(options.layout);
+  const collage = collages.find(item => item.id === layout.id);
+  const standardLayout = collage ? layouts.find(item => item.slots.length === layout.slots.length)! : layout;
   const vintage = findVintage(options.frame);
   const sheet = framedLayout(layout, vintage);
   const count = layout.slots.length;
@@ -312,19 +315,29 @@ export default function Photobooth({ owner }: { owner: string | null }) {
         </section>
         <aside id="studio-settings" className="settings-panel" aria-label="Pengaturan dan hasil">
           <div className="panel-heading"><h2>Atur sesimu</h2><span>{count} frame</span></div>
-          <div className="tool-tabs" role="group" aria-label="Alat editor">{tools.map(tool => <button key={tool} aria-pressed={activeTool === tool} onClick={() => setActiveTool(tool)}>{tool}</button>)}</div>
+          <div className="tool-tabs" role="group" aria-label="Alat editor">{tools.map(tool => <button key={tool} aria-pressed={activeTool === tool} onClick={() => { setActiveTool(tool); setShowCollages(Boolean(collage)); }}>{tool}</button>)}</div>
           <fieldset className="editor-controls" disabled={busy || !hydrated}><legend className="sr-only">{activeTool}</legend>
             {activeTool === "Layout" && <div className="layout-options">{layouts.map(item => <button key={item.id} className={item.id === options.layout ? "selected" : ""} aria-pressed={item.id === options.layout} onClick={() => changeOptions({ layout: item.id })}><LayoutThumbnail layout={item} /><span><strong>{item.name}</strong><small>{item.description}</small></span>{item.id === options.layout && <span className="selection-check">✓</span>}</button>)}</div>}
             {activeTool === "Filter" && <div className="filter-options">{filterOptions.map(item => <button key={item.id} aria-pressed={options.filter === item.id} className={options.filter === item.id ? "selected" : ""} onClick={() => changeOptions({ filter: item.id })}><span className="filter-swatch" style={{ background: item.tone }}>{samplePhoto && <Image src={samplePhoto} alt="" fill unoptimized style={{ objectFit: "cover", filter: item.css }} />}</span><span>{item.label}</span></button>)}</div>}
-            {activeTool === "Bingkai" && <><div className="choice-options frame-options">{frameOptions.map(item =>
-              <button key={item.id} aria-pressed={options.frame === item.id} className={options.frame === item.id ? "selected" : ""} onClick={() => changeOptions({ frame: item.id })}>
-                <FrameSample key={layout.id} layout={layout.id} frame={item.id} />
+            {activeTool === "Bingkai" && <>
+              <div className="frame-groups">
+                <button aria-pressed={!showCollages} onClick={() => setShowCollages(false)}>Klasik & vintage</button>
+                <button aria-pressed={showCollages} onClick={() => setShowCollages(true)}>Kolase</button>
+              </div>
+              {showCollages ? <div className="choice-options frame-options" key="collages">
+                {collages.map(item => <button key={item.id} aria-pressed={layout.id === item.id} className={layout.id === item.id ? "selected" : ""} onClick={() => changeOptions({ layout: item.id, frame: "clean" })}>
+                  <FrameSample layout={item.id} frame="clean" />
+                  <strong>{item.name}</strong><small>{item.description}</small>
+                </button>)}
+              </div> : <div className="choice-options frame-options" key="standard">{frameOptions.map(item =>
+              <button key={item.id} aria-pressed={!collage && options.frame === item.id} className={!collage && options.frame === item.id ? "selected" : ""} onClick={() => changeOptions(collage ? { layout: standardLayout.id, frame: item.id } : { frame: item.id })}>
+                <FrameSample key={standardLayout.id} layout={standardLayout.id} frame={item.id} />
                 <strong>{item.label}</strong><small>{item.description}</small>
               </button>
-            )}</div>{vintage && <div className="frame-caption">
+            )}</div>}{(showCollages ? collage : vintage) && <div className="frame-caption">
               <label><input type="checkbox" checked={options.showFrameTitle !== false} onChange={e => changeOptions({ showFrameTitle: e.target.checked })} /> Tampilkan judul</label>
               <label htmlFor="frame-title">Judul bingkai</label>
-              <input id="frame-title" type="text" maxLength={titleLimit} placeholder={vintage.label} value={options.frameTitle ?? ""} disabled={options.showFrameTitle === false} onChange={e => changeOptions({ frameTitle: e.target.value })} />
+              <input id="frame-title" type="text" maxLength={titleLimit} placeholder={collage?.name ?? vintage?.label} value={options.frameTitle ?? ""} disabled={options.showFrameTitle === false} onChange={e => changeOptions({ frameTitle: e.target.value })} />
             </div>}</>}
             {activeTool === "Stiker" && <div className="choice-options">{stickerOptions.map(item => <button key={item.id} aria-pressed={options.sticker === item.id} className={options.sticker === item.id ? "selected" : ""} onClick={() => changeOptions({ sticker: item.id })}><span className="sticker-glyph">{item.glyph}</span>{item.label}</button>)}</div>}
             {activeTool === "Cahaya" && <div className="lighting-control"><label htmlFor="brightness">Kecerahan <output>{options.brightness}%</output></label><input id="brightness" type="range" min="60" max="140" step="5" value={options.brightness} onChange={event => changeOptions({ brightness: Number(event.target.value) })} /><button onClick={() => changeOptions({ brightness: 100 })}>Reset cahaya</button></div>}
